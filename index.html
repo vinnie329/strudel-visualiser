@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Strudel + p5.js Visualiser</title>
+  </head>
+  <body>
+    <div id="canvas-container"></div>
+
+    <div id="controls">
+      <button id="play-btn">play</button>
+      <button id="stop-btn">stop</button>
+      <button id="loop-toggle">code</button>
+    </div>
+
+    <div id="panel">
+      <div id="panel-toggle">&#9881;</div>
+      <div id="panel-content">
+        <h3>time</h3>
+
+        <label>speed
+          <input type="range" id="speed" min="0" max="100" value="50">
+        </label>
+      </div>
+    </div>
+
+    <div id="loop-view"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
