@@ -1,20 +1,33 @@
 import './style.css';
-import { initMusic, playMusic, stopMusic, rebuildPattern, params } from './music.js';
+import { initMusic, playMusic, stopMusic, rebuildPattern, params, isPlaying } from './music.js';
+import { createVisuals } from './visuals.js';
 import { createCodeView, updateCodeView } from './loop-view.js';
+import { createSequencer } from './sequencer.js';
 
 // Init Strudel
 initMusic();
 
+// Init p5 visuals
+createVisuals();
+
 // Init code view
 createCodeView();
 
-// Play / Stop
-document.getElementById('play-btn').addEventListener('click', () => {
-  playMusic().then(() => updateCodeView());
-});
+// Init sequencer (always visible)
+createSequencer();
 
-document.getElementById('stop-btn').addEventListener('click', () => {
-  stopMusic();
+// Auto-play on load
+const playStopBtn = document.getElementById('play-stop-btn');
+playMusic().then(() => updateCodeView());
+
+playStopBtn.addEventListener('click', () => {
+  if (isPlaying()) {
+    stopMusic();
+    playStopBtn.textContent = 'play';
+  } else {
+    playMusic().then(() => updateCodeView());
+    playStopBtn.textContent = 'stop';
+  }
 });
 
 // Panel toggle
@@ -41,6 +54,7 @@ function scheduleRebuild() {
 
 function bindSlider(id, paramKey, mapFn) {
   const el = document.getElementById(id);
+  if (!el) return;
   el.addEventListener('input', () => {
     params[paramKey] = mapFn(Number(el.value));
     scheduleRebuild();
