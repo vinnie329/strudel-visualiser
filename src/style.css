@@ -153,6 +153,66 @@ body {
   background: #bbb;
 }
 
+/* Song selector */
+#song-selector {
+  position: fixed;
+  top: 20px;
+  left: 20px;
+  z-index: 20;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: 320px;
+}
+
+.song-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 8px 14px;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: all 0.25s ease;
+  min-width: 100px;
+}
+
+.song-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.song-btn.active {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.song-title {
+  font-family: 'Courier New', monospace;
+  font-size: 12px;
+  color: #ccc;
+  letter-spacing: 1px;
+  text-transform: lowercase;
+}
+
+.song-btn.active .song-title {
+  color: #fff;
+}
+
+.song-artist {
+  font-family: 'Courier New', monospace;
+  font-size: 9px;
+  color: #555;
+  letter-spacing: 1px;
+  text-transform: lowercase;
+}
+
+.song-btn.active .song-artist {
+  color: #888;
+}
+
 /* Sequencer */
 #sequencer {
   position: fixed;

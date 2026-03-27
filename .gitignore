@@ -24,4 +24,7 @@ dist-ssr
 *.sw?
 .venv/
 samples/
-public/stems/
+public/stems/**/*.mp3
+public/stems/**/*.wav
+public/stems/**/*.flac
+public/stems/**/*.ogg

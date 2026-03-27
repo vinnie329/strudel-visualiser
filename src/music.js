@@ -1,5 +1,6 @@
 import { initStrudel, evaluate, hush } from '@strudel/web';
 import { buildSequencerCode } from './sequencer.js';
+import { getCurrentSong, buildSamplesConfig } from './stem-library.js';
 
 let ready;
 let currentCode = '';
@@ -13,37 +14,17 @@ export async function initMusic() {
     await initStrudel();
     await evaluate(`await samples('github:tidalcycles/dirt-samples')`, false);
     await evaluate(`await samples('https://raw.githubusercontent.com/felixroos/dough-samples/main/tidal-drum-machines.json')`, false);
-    await evaluate(`
-      await samples({
-        wother: [
-          'stems/loops/other1.mp3',
-          'stems/loops/other2.mp3',
-          'stems/loops/other3.mp3',
-          'stems/loops/other4.mp3',
-        ],
-        wbass: [
-          'stems/loops/bass1.mp3',
-          'stems/loops/bass2.mp3',
-          'stems/loops/bass3.mp3',
-          'stems/loops/bass4.mp3',
-        ],
-        wvox: [
-          'stems/loops/vocals1.mp3',
-          'stems/loops/vocals2.mp3',
-          'stems/loops/vocals3.mp3',
-          'stems/loops/vocals4.mp3',
-        ],
-        wdrums: [
-          'stems/loops/drums1.mp3',
-          'stems/loops/drums2.mp3',
-          'stems/loops/drums3.mp3',
-          'stems/loops/drums4.mp3',
-        ],
-      }, window.location.origin + '/')
-    `, false);
+    await loadSongStems(getCurrentSong());
     console.log('--- Samples loaded ---');
   })();
   return ready;
+}
+
+export async function loadSongStems(song) {
+  const config = buildSamplesConfig(song);
+  const configJson = JSON.stringify(config);
+  await evaluate(`await samples(${configJson}, window.location.origin + '/')`, false);
+  console.log(`--- Loaded stems for: ${song.title} ---`);
 }
 
 export function getCurrentCode() {

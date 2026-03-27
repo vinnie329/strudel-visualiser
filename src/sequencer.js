@@ -1,21 +1,22 @@
 import { rebuildPattern, isPlaying } from './music.js';
+import { getCurrentSong, buildRowsFromSong } from './stem-library.js';
 
 const STEPS = 16;
 
-// Each row: name, sound config, and step state
-const rows = [
-  { name: 'other', sound: 'wother:0', steps: Array(STEPS).fill(false), loopAt: 4, gain: 0.7 },
-  { name: 'vox', sound: 'wvox:0', steps: Array(STEPS).fill(false), loopAt: 4, gain: 0.4 },
-  { name: 'drums', sound: 'wdrums:0', steps: Array(STEPS).fill(false), loopAt: 4, gain: 0.5 },
-  { name: 'bass', sound: 'wbass:0', steps: Array(STEPS).fill(false), loopAt: 4, gain: 0.4 },
-  { name: 'glitch', sound: 'glitch:0', steps: Array(STEPS).fill(false), loopAt: null, gain: 0.5 },
-  { name: 'click', sound: 'noise2:3', steps: Array(STEPS).fill(false), loopAt: null, gain: 0.3 },
-];
-
+let rows = buildRowsFromSong(getCurrentSong());
 let container = null;
 
 export function getRows() {
   return rows;
+}
+
+/**
+ * Replace the current rows with fresh ones for the given song.
+ * Clears all step state and re-renders the sequencer.
+ */
+export function loadSongRows(song) {
+  rows = buildRowsFromSong(song);
+  render();
 }
 
 export function buildSequencerCode() {
