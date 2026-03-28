@@ -1,114 +1,164 @@
 import './style.css';
-import { initMusic, playMusic, stopMusic, rebuildPattern, loadSongStems, params, isPlaying } from './music.js';
-import { createVisuals } from './visuals.js';
-import { createCodeView, updateCodeView } from './loop-view.js';
-import { createSequencer, loadSongRows } from './sequencer.js';
-import { getLibrary, getCurrentSong, setCurrentSongId } from './stem-library.js';
+import { SequencerEngine } from './engine.js';
+import { compose, mutate } from './composer.js';
+import { renderGrid, setReasoning, setBPM, setStatus } from './ui.js';
 
-// Init Strudel
-initMusic();
+// ---- Local stem library ----
 
-// Init p5 visuals
-createVisuals();
+const LIBRARY = [
+  {
+    id: 'everything-in-its-right-place',
+    name: 'Everything In Its Right Place',
+    artist: 'Radiohead',
+    path: '/stems/everything-in-its-right-place',
+    chunks: 4,
+  },
+  {
+    id: 'waves',
+    name: 'Waves',
+    artist: 'Kanye West',
+    path: '/stems/waves',
+    chunks: 4,
+  },
+  {
+    id: 'nice',
+    name: 'Someone Great',
+    artist: 'LCD Soundsystem',
+    path: '/stems/nice',
+    chunks: 4,
+  },
+];
 
-// Init code view
-createCodeView();
+const STEM_TYPES = ['drums', 'bass', 'vocals', 'other'];
 
-// Init sequencer (always visible)
-createSequencer();
+// ---- State ----
 
-// Init song selector
-createSongSelector();
+const engine = new SequencerEngine();
+let initialized = false;
+let currentSongIdx = -1;
 
-// Auto-play on load
-const playStopBtn = document.getElementById('play-stop-btn');
-playMusic().then(() => updateCodeView());
+// ---- Load stems ----
 
-playStopBtn.addEventListener('click', () => {
-  if (isPlaying()) {
-    stopMusic();
-    playStopBtn.textContent = 'play';
-  } else {
-    playMusic().then(() => updateCodeView());
-    playStopBtn.textContent = 'stop';
-  }
-});
+async function loadSong(song) {
+  setStatus(`loading: ${song.name}`);
 
-// Panel toggle
-const panel = document.getElementById('panel');
-document.getElementById('panel-toggle').addEventListener('click', () => {
-  panel.classList.toggle('open');
-});
-
-// Code view toggle
-const loopView = document.getElementById('loop-view');
-document.getElementById('loop-toggle').addEventListener('click', () => {
-  loopView.classList.toggle('open');
-});
-
-// Debounced rebuild
-let rebuildTimer = null;
-function scheduleRebuild() {
-  clearTimeout(rebuildTimer);
-  updateCodeView();
-  rebuildTimer = setTimeout(() => {
-    rebuildPattern();
-  }, 300);
-}
-
-function bindSlider(id, paramKey, mapFn) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.addEventListener('input', () => {
-    params[paramKey] = mapFn(Number(el.value));
-    scheduleRebuild();
-  });
-}
-
-bindSlider('speed', 'speed', (v) => 0.25 + (v / 100) * 1.75);
-
-// Song selector
-function createSongSelector() {
-  const container = document.getElementById('song-selector');
-  if (!container) return;
-
-  const songs = getLibrary();
-  const current = getCurrentSong();
-
-  let html = '';
-  for (const song of songs) {
-    const active = song.id === current.id ? ' active' : '';
-    html += `<button class="song-btn${active}" data-song-id="${song.id}">`;
-    html += `<span class="song-title">${song.title}</span>`;
-    html += `<span class="song-artist">${song.artist}</span>`;
-    html += `</button>`;
+  if (!initialized) {
+    await engine.init();
+    initialized = true;
   }
 
-  container.innerHTML = html;
+  // For each stem type, load all chunks and concatenate
+  const stemBuffers = {};
 
-  container.querySelectorAll('.song-btn').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const id = btn.dataset.songId;
-      if (id === getCurrentSong().id) return;
-
-      const wasPlaying = isPlaying();
-      if (wasPlaying) stopMusic();
-
-      const song = setCurrentSongId(id);
-      if (!song) return;
-
-      // Update active button
-      container.querySelectorAll('.song-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-
-      // Load new stems and reset sequencer
-      await loadSongStems(song);
-      loadSongRows(song);
-      updateCodeView();
-
-      if (wasPlaying) {
-        playMusic().then(() => updateCodeView());
+  for (const type of STEM_TYPES) {
+    const buffers = [];
+    for (let i = 1; i <= song.chunks; i++) {
+      const url = `${song.path}/${type}${i}.mp3`;
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error(`${resp.status}`);
+        const ab = await resp.arrayBuffer();
+        const decoded = await engine.ctx.decodeAudioData(ab);
+        buffers.push(decoded);
+      } catch (e) {
+        console.warn(`Failed to load ${url}:`, e.message);
       }
-    });
+    }
+
+    if (buffers.length > 0) {
+      stemBuffers[type] = concatenateBuffers(engine.ctx, buffers);
+    }
+  }
+
+  // Load concatenated buffers into engine
+  await engine.loadBuffers(stemBuffers);
+
+  // Generate initial pattern
+  const pattern = compose();
+  engine.applyPattern(pattern);
+  setReasoning(pattern.reasoning);
+  setBPM(pattern.bpm);
+  renderGrid(engine.tracks, 0);
+  setStatus(`${song.artist} — ${song.name}`);
+}
+
+function concatenateBuffers(ctx, buffers) {
+  const totalLength = buffers.reduce((sum, b) => sum + b.length, 0);
+  const channels = Math.min(...buffers.map(b => b.numberOfChannels));
+  const rate = buffers[0].sampleRate;
+
+  const result = ctx.createBuffer(channels, totalLength, rate);
+
+  let offset = 0;
+  for (const buf of buffers) {
+    for (let ch = 0; ch < channels; ch++) {
+      result.getChannelData(ch).set(buf.getChannelData(ch), offset);
+    }
+    offset += buf.length;
+  }
+
+  return result;
+}
+
+// ---- Forage (pick next song) ----
+
+function forage() {
+  engine.stop();
+  document.getElementById('play-btn').textContent = 'play';
+
+  currentSongIdx = (currentSongIdx + 1) % LIBRARY.length;
+  const song = LIBRARY[currentSongIdx];
+
+  loadSong(song).then(() => {
+    engine.play();
+    document.getElementById('play-btn').textContent = 'stop';
   });
 }
+
+// ---- Mutation loop ----
+
+function doMutate() {
+  const state = engine.getState();
+  const next = mutate(state);
+  engine.applyPattern(next);
+  setReasoning(next.reasoning);
+  setBPM(next.bpm);
+}
+
+// ---- Empty grid ----
+
+function renderEmpty() {
+  const names = ['pulse', 'bass', 'texture', 'harmony'];
+  const grid = document.getElementById('grid');
+  let html = '';
+  for (const name of names) {
+    html += '<div class="track">';
+    html += `<div class="track-label"><span class="track-name">${name}</span><span class="track-loop">&mdash;</span></div>`;
+    html += '<div class="track-steps">';
+    for (let i = 0; i < 16; i++) html += '<div class="step"></div>';
+    html += '</div></div>';
+  }
+  grid.innerHTML = html;
+}
+
+// ---- Wire up ----
+
+engine.onStep = (step) => renderGrid(engine.tracks, step);
+engine.onCycleComplete = () => doMutate();
+
+document.getElementById('play-btn').addEventListener('click', () => {
+  if (!initialized || engine.tracks.length === 0) return;
+  if (engine.isPlaying) {
+    engine.stop();
+    document.getElementById('play-btn').textContent = 'play';
+  } else {
+    engine.play();
+    document.getElementById('play-btn').textContent = 'stop';
+  }
+});
+
+document.getElementById('forage-btn').addEventListener('click', () => forage());
+
+// ---- Init ----
+renderEmpty();
+setStatus('click forage to begin');
